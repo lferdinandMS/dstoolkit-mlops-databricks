@@ -37,7 +37,7 @@ class Orchestrator:
     def __init__(
         self,
         generators: list[Generator],
-        validators: Mapping[str, Sequence[DatasetValidator]] | None = None,
+        validators: Mapping[str, Sequence[(DatasetValidator)]] | None = None,
     ) -> None:
         self.generators = DependencyGraph().sort(generators)
         self.validators: dict[str, tuple[DatasetValidator, ...]] = (

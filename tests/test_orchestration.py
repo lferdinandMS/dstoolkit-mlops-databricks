@@ -112,7 +112,7 @@ class TestOrchestration:
 
     def test_generator_cannot_read_undeclared_dependency(self):
         class First(StaticGenerator):
-            produces = "first"
+            produces = "First"
 
         class Second(StaticGenerator):
             produces = "second"
