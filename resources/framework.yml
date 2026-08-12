@@ -1,0 +1,74 @@
+resources:
+  jobs:
+    framework_lifecycle:
+      name: mlops-framework-${bundle.target}
+
+      job_clusters:
+        - job_cluster_key: framework_job_cluster
+          new_cluster:
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type_id}
+            enable_elastic_disk: true
+            runtime_engine: STANDARD
+            autoscale:
+              min_workers: 2
+              max_workers: 8
+
+      tasks:
+        - task_key: feature_refresh
+          job_cluster_key: framework_job_cluster
+          spark_python_task:
+            python_file: mlops/framework_steps/run_stage.py
+            parameters:
+              - --stage
+              - feature_refresh
+              - --project-config
+              - mlops/framework_configs/demo-project.json
+
+        - task_key: train
+          depends_on:
+            - task_key: feature_refresh
+          job_cluster_key: framework_job_cluster
+          spark_python_task:
+            python_file: mlops/framework_steps/run_stage.py
+            parameters:
+              - --stage
+              - train
+              - --project-config
+              - mlops/framework_configs/demo-project.json
+
+        - task_key: register
+          depends_on:
+            - task_key: train
+          job_cluster_key: framework_job_cluster
+          spark_python_task:
+            python_file: mlops/framework_steps/run_stage.py
+            parameters:
+              - --stage
+              - register
+              - --project-config
+              - mlops/framework_configs/demo-project.json
+
+        - task_key: deploy
+          depends_on:
+            - task_key: register
+          job_cluster_key: framework_job_cluster
+          spark_python_task:
+            python_file: mlops/framework_steps/run_stage.py
+            parameters:
+              - --stage
+              - deploy
+              - --project-config
+              - mlops/framework_configs/demo-project.json
+
+        - task_key: monitor
+          depends_on:
+            - task_key: deploy
+          job_cluster_key: framework_job_cluster
+          spark_python_task:
+            python_file: mlops/framework_steps/run_stage.py
+            parameters:
+              - --stage
+              - monitor
+              - --project-config
+              - mlops/framework_configs/demo-project.json

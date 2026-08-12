@@ -1,0 +1,28 @@
+bundle:
+  name: mlops-framework
+
+include:
+  - resources/*.yml
+
+variables:
+  node_type_id:
+    description: Databricks worker node type
+    default: Standard_D4ds_v5
+  spark_version:
+    description: Databricks Runtime version
+    default: 15.4.x-cpu-ml-scala2.12
+
+sync:
+  include:
+    - src/**
+    - mlops/**
+    - test/**
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+  staging:
+
+  prod:

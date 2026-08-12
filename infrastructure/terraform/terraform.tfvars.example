@@ -1,0 +1,24 @@
+location             = "eastus2"
+resource_group_name  = "rg-mlops-framework-new"
+name_prefix          = "mlopsnew01"
+storage_account_name = "mlopsnew01data"
+key_vault_name       = "mlopsnew01kv"
+
+# Use only address ranges approved by the customer landing zone.
+vnet_address_space             = ["10.40.0.0/16"]
+public_subnet_prefix           = "10.40.1.0/24"
+private_subnet_prefix          = "10.40.2.0/24"
+private_endpoint_subnet_prefix = "10.40.3.0/24"
+management_subnet_prefix       = "10.40.4.0/24"
+
+# Use the customer VPN/ExpressRoute client range. Never use 0.0.0.0/0.
+operator_source_cidr   = "10.50.0.0/24"
+jumpbox_ssh_public_key = "ssh-ed25519 AAAA... replace-with-customer-key"
+runner_ssh_public_key  = "ssh-ed25519 AAAA... replace-with-runner-key"
+
+tags = {
+  workload    = "mlops-framework"
+  environment = "dev-staging"
+  managed_by  = "terraform"
+  data_class  = "customer-defined"
+}
