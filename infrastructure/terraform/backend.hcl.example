@@ -1,0 +1,9 @@
+resource_group_name  = "<existing-storage-resource-group>"
+storage_account_name = "<existing-storage-account>"
+container_name       = "tfstate"
+key                  = "mlops-new.staging.tfstate"
+subscription_id      = "<subscription-id>"
+tenant_id            = "<tenant-id>"
+
+use_azuread_auth = true
+use_oidc         = true

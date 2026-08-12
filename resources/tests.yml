@@ -1,0 +1,23 @@
+resources:
+  jobs:
+    framework_unit_tests:
+      name: mlops-framework-tests-${bundle.target}
+
+      job_clusters:
+        - job_cluster_key: framework_test_cluster
+          new_cluster:
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type_id}
+            enable_elastic_disk: true
+            runtime_engine: STANDARD
+            num_workers: 1
+
+      tasks:
+        - task_key: framework_unit_tests
+          job_cluster_key: framework_test_cluster
+          spark_python_task:
+            python_file: test/entrypoint.py
+            parameters:
+              - file:test/test_databricks_platform
+              - file:test/test_mlops_framework.py
+              - --junitxml=/dbfs/FileStore/framework_unit_testresults.xml

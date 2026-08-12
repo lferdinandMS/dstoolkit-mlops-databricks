@@ -1,0 +1,8 @@
+{
+  "project_name": "customer-model-project",
+  "model_name": "customer-model",
+  "mlflow_experiment": "/Shared/customer-model-project",
+  "registry_name": "customer-model",
+  "feature_table": "customer_model.features",
+  "serving_endpoint": "customer-model-endpoint"
+}

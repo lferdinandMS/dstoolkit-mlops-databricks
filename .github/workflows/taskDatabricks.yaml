@@ -1,0 +1,258 @@
+name:                         Tasks Databricks
+on:
+  workflow_call:
+    inputs:
+      ENVIRONMENT:
+        required: true
+        type: string
+      DBX_REPO_BRANCH:
+        required: false
+        type: string
+      SCRIPT_LANGUAGE:
+        required: false
+        type: string
+      DevOps_Agent:
+        required: true
+        type: string 
+        default: GitHub
+    secrets:
+      ARM_TENANT_ID:
+        required: true
+      ARM_CLIENT_ID:
+        required: true
+      ARM_CLIENT_SECRET:
+        required: true
+      PAT_GITHUB:
+        required: true
+
+
+jobs:
+  build:
+    name:                         ${{ inputs.ENVIRONMENT }} Environment Deployment
+    runs-on:                      ubuntu-latest
+    #runs-on: self-hosted
+    environment:                  ${{ inputs.ENVIRONMENT }}
+    steps:      
+      - name:                     Checkout
+        uses:                     actions/checkout@v2
+
+
+
+#################################/
+##  Set Python.                                      
+#################################/
+      - name:                     Setup Python
+        uses:                     actions/setup-python@v4
+        with:
+          python-version:         "3.10"
+    
+#################################/
+##  Dependencies/ Install                                              
+#################################/
+      - shell: bash
+        name:  Tests and Dependency Install
+        run: |
+
+          sudo apt update && sudo apt install jq -y 
+          python -m pip install uv setuptools wheel
+          curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+          python -m pip install azure-cli==2.49.0 azure-mgmt-storage==21.0.0
+          
+
+          az config set extension.use_dynamic_install=yes_without_prompt
+          az extension add --name databricks
+          az extension add -n azure-cli-ml
+
+          # Previous
+          #pip3 install --upgrade pip
+
+          #sudo apt update && sudo apt upgrade && sudo apt install jq -y
+          #az extension add -n azure-cli-ml
+
+          # Do a python pip install so that modules can be found from python tasks
+          #python -m pip install requests
+          #python -m pip install python-dotenv
+
+          #pip3 install azure-cli==2.49.0
+          #pip3 install azure-mgmt-storage==21.0.0
+          #pip3 install  azure-databricks-sdk-python
+          #az config set extension.use_dynamic_install=yes_without_prompt
+          
+          #pip3 install azureml
+          #pip3 install azureml-core
+          #pip3 install azureml.pipeline
+
+#################################/
+##  uv Sync                                              
+#################################/
+      - shell: bash
+        name:  'Install Testing Requirements locally'
+        run: |
+          uv sync --frozen --extra dev
+
+#################################/
+##  Authenticate/Login To Azure                                               
+#################################/
+
+      - shell: bash
+        name:  'Azure Login'
+        run: |
+          uv run python src/databricks_platform/utils_azure_login.py
+        env:
+          ARM_CLIENT_ID:          ${{ secrets.ARM_CLIENT_ID }}    
+          ARM_CLIENT_SECRET:      ${{ secrets.ARM_CLIENT_SECRET }}
+          ARM_TENANT_ID:          ${{ secrets.ARM_TENANT_ID }}
+
+      # - name:                     Service Principal Login
+      #   run:                      python src/databricks_platform/utils_azure_login.py
+      #   env:
+      #     ARM_CLIENT_ID:          ${{ secrets.ARM_CLIENT_ID }}    
+      #     ARM_CLIENT_SECRET:      ${{ secrets.ARM_CLIENT_SECRET }}
+      #     ARM_TENANT_ID:          ${{ secrets.ARM_TENANT_ID }}
+
+#################################/
+## Deploy Azure Infrastructure.                                               
+#################################/
+      - name:                     Deploy Azure Resources
+        run:                      python src/databricks_platform/utils_create_azure_resources.py
+        env:
+          ENVIRONMENT:            ${{ inputs.ENVIRONMENT }}
+
+
+
+#################################/
+##  Save Dynamically Generated Env Variable                                               
+#################################/
+      - name:                     Set Env Variables 
+        run:                      bash src/databricks_platform/utils_set_env_vars.sh
+        env:
+          ENVIRONMENT:            ${{ inputs.ENVIRONMENT }}
+          DevOps_Agent:           ${{ inputs.DevOps_Agent }} 
+
+
+#################################/
+##  Generate AAD Tokens                                              
+#################################/
+      - name:                     Generate AAD Tokens
+        run:                      python src/databricks_platform/utils_create_aad_tokens.py
+        env:
+          ENVIRONMENT:            ${{ inputs.ENVIRONMENT }}
+          ARM_CLIENT_ID:          ${{ secrets.ARM_CLIENT_ID }}    
+          ARM_CLIENT_SECRET:      ${{ secrets.ARM_CLIENT_SECRET }}
+          ARM_TENANT_ID:          ${{ secrets.ARM_TENANT_ID }}
+
+#################################/
+##  RBAC Assignments                                           
+#################################/
+      - name:                     Assign RBAC Permissions 
+        run:                      bash src/databricks_platform/utils_create_role_based_access.sh
+        env:
+          ENVIRONMENT:            ${{ inputs.ENVIRONMENT }}
+
+#################################/
+##  Generate Framework Wheel File
+#################################/
+      - name:                     'Create MLOps Framework Wheel File'
+        run: |
+          python -m pip wheel . --no-deps --wheel-dir dist
+
+
+#################################/
+##  PAT Token                                           
+#################################/
+      - name:                     Create And Store PAT Token In Key Vault
+        run:                      bash src/databricks_platform/utils_create_databricks_token.sh
+        env:
+          DevOps_Agent:           ${{ inputs.DevOps_Agent }} 
+
+          
+#################################/
+##  Git Config                                           
+#################################/
+  
+      - name:                     Git Config
+        run:                      python src/databricks_platform/utils_git_configuration.py
+        env:
+          PAT_GITHUB:             ${{ secrets.PAT_GITHUB }}
+
+#################################/
+##  Create Repos                                           
+#################################/
+      - name:                     Create Databricks Repos
+        run:                      python src/databricks_platform/utils_create_repo_folder.py
+        env:
+          ARM_CLIENT_ID:          ${{ secrets.ARM_CLIENT_ID }} 
+
+#################################/
+##  Secret Scopes                                           
+#################################/
+      - name:                     Save Databricks SP Credentials Within Secret Scopes
+        run:                      python src/databricks_platform/utils_create_secret_scopes.py
+        env:
+          ARM_CLIENT_ID:          ${{ secrets.ARM_CLIENT_ID }}
+          ARM_CLIENT_SECRET:      ${{ secrets.ARM_CLIENT_SECRET }}
+          ARM_TENANT_ID:          ${{ secrets.ARM_TENANT_ID }}
+          
+
+#################################/
+##  Repo Pull                                           
+#################################/
+# 15. Databricks Repo Pull
+      - name:                     Repo Pull
+        run:                      bash src/databricks_platform/utils_repo_pull.sh
+        env:
+          PULL_BRANCH:            ${{ github.ref_name }}
+          DBX_REPO_BRANCH:        ${{ inputs.DBX_REPO_BRANCH}} 
+
+
+#################################/
+##  Create Cluster                                           
+#################################/
+      - shell: bash
+        name:  'Create Databricks Cluster'
+        run: |
+          uv run python src/databricks_platform/utils_create_cluster.py
+      
+      # - name:                     Create Databricks Clusters
+      #   run:                      python src/databricks_platform/utils_create_cluster.py
+
+
+        
+#################################/
+##  Build AML Pipelines (Running Databricks Notebooks From AML Pipeline)  
+## Functionality Under Development (Not yet parameterized to work on general deployments)                                        
+#################################/
+# 15. AML Pipeline
+      # Azure Machine Learning remains an optional integration path.
+      #   env:
+      #     DATABRICKS_COMPUTE_NAME:  'mlclusterlink'
+      #     DATABRICKS_CLUSTER_NAME:  'Unity_Cluster_13_ML'
+      #     ARM_CLIENT_ID:            ${{ secrets.ARM_CLIENT_ID }}
+      #     ARM_CLIENT_SECRET:        ${{ secrets.ARM_CLIENT_SECRET }}
+      #     ARM_TENANT_ID:            ${{ secrets.ARM_TENANT_ID }}
+
+
+      - shell:                    bash
+        name:                     Set Up Databricks Environment Variables
+        run: |
+          DATABRICKS_TOKEN=$(az keyvault secret show --name "dbkstoken" --vault-name $AZ_KEYVAULT_NAME --query "value" -o tsv)
+          #echo $DATABRICKS_TOKEN
+          echo "DATABRICKS_TOKEN=$DATABRICKS_TOKEN" >> $GITHUB_ENV
+
+
+#################################/
+##  Databricks Bundle Deploy Jobs / Workflows
+#################################/
+      - shell:                    bash
+        name:                     Databricks Bundle Deploy - Workflow Artifacts (CD)
+        run: |
+
+          databricks -h 
+          databricks fs ls
+
+          databricks bundle validate -t ${{ inputs.ENVIRONMENT }}
+          databricks bundle deploy -t ${{ inputs.ENVIRONMENT }}
+
+        env:
+          ENVIRONMENT:            ${{ inputs.ENVIRONMENT }} 
+
